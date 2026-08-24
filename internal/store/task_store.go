@@ -19,6 +19,32 @@ func (s *Store) CreateInferenceTask(t *model.InferenceTask) error {
 	return err
 }
 
+// ClaimInferenceTask 原子地声明一个推断任务：仅当同一剖面当前没有 queued/running
+// 任务时才插入新任务，否则不插入任何行并返回 ErrInferInProgress。
+// 检查与插入发生在同一条语句内，依赖 Store 单写者串行（SetMaxOpenConns(1)），
+// 消除"先查后插"的 TOCTOU 竞态，保证同一剖面并发请求恰有一个被接受。
+func (s *Store) ClaimInferenceTask(t *model.InferenceTask) error {
+	res, err := s.db.Exec(
+		`INSERT INTO inference_tasks (id, profile_id, status, params, resume_state, started_at, finished_at, error)
+		 SELECT ?, ?, ?, ?, ?, ?, ?, ?
+		 WHERE NOT EXISTS (
+		   SELECT 1 FROM inference_tasks
+		   WHERE profile_id = ? AND status IN ('queued','running')
+		 )`,
+		t.ID, t.ProfileID, string(t.Status), t.ParamsJSON, t.ResumeState,
+		nilIfTimeNil(t.StartedAt), nilIfTimeNil(t.FinishedAt), sqlNullString(t.Error),
+		t.ProfileID,
+	)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return model.ErrInferInProgress
+	}
+	return nil
+}
+
 // GetInferenceTask 按 ID 查询任务。
 func (s *Store) GetInferenceTask(id string) (*model.InferenceTask, error) {
 	row := s.db.QueryRow(
@@ -81,10 +107,10 @@ func (s *Store) MarkTaskFailed(id, errMsg string) error {
 	return err
 }
 
-// CountRunningTasks 统计运行中的任务数（用于并发约束）。
+// CountRunningTasks 统计 queued/running 状态的任务数（用于并发约束观察）。
 func (s *Store) CountRunningTasks() (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT COUNT(*) FROM inference_tasks WHERE status IN ('queued','running','done')`).Scan(&n)
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM inference_tasks WHERE status IN ('queued','running')`).Scan(&n)
 	return n, err
 }
 

@@ -40,7 +40,8 @@ func (s *Service) Infer(profileID string, params model.InferParams) (*Result, er
 		return nil, model.ErrPublishedFrozen
 	}
 
-	// 并发约束（同一剖面只允许一个求解任务）由服务入口 RunInference 在创建任务前强制；
+	// 并发约束（同一剖面只允许一个 queued/running 求解任务）由服务入口
+	// App.RunInference 通过 Store.ClaimInferenceTask 原子抢占强制；
 	// 本方法保持纯计算语义，供离线/重放路径直接调用。
 
 	// 准备数据：切片（含污染过滤）与观测。
@@ -140,14 +141,19 @@ func (s *Service) Infer(profileID string, params model.InferParams) (*Result, er
 	}, nil
 }
 
-// ProfileInferenceBusy 判断剖面是否已有运行中的推断任务。
+// ProfileInferenceBusy 判断剖面是否已有 queued/running 的推断任务。
+// 用于乐观检查；真正的并发安全由 Store.ClaimInferenceTask 的原子抢占保证。
 func (s *Service) ProfileInferenceBusy(profileID string) (bool, error) {
-	_, err := s.st.LatestTaskByProfile(profileID)
+	task, err := s.st.LatestTaskByProfile(profileID)
 	if err != nil {
 		if model.AsDomainError(err) != nil {
+			// 无历史任务 → 不忙。
 			return false, nil
 		}
 		return false, err
+	}
+	if task.Status == model.TaskStatusQueued || task.Status == model.TaskStatusRunning {
+		return true, nil
 	}
 	return false, nil
 }
