@@ -17,7 +17,14 @@ func (s *Service) RecordObservation(sliceID string, count int64, density, gasVol
 	}
 	fp := Fingerprint(sliceID, count, density, gasVol, pressure, temp)
 	o.Fingerprint = fp
-	if existing, err := s.st.GetObservationByFingerprint(fp); err == nil || model.AsDomainError(err) != nil {
+	// 幂等路径：按指纹查既有观测。GetObservationByFingerprint 在未命中时返回 (nil, nil)，
+	// 因此必须用 existing != nil 判定命中，避免把"未命中"误当成"已存在"返回 nil，
+	// 否则调用方解引用 dup.ID 会触发 nil-pointer panic。
+	existing, err := s.st.GetObservationByFingerprint(fp)
+	if err != nil {
+		return nil, false, err
+	}
+	if existing != nil {
 		return existing, true, nil
 	}
 	o.ID = model.NewID()
