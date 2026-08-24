@@ -27,7 +27,6 @@ func (s *Service) BuildSnapshot(profileID string) (*model.SnapshotProfile, error
 	if err != nil {
 		return nil, err
 	}
-	_ = exclCount
 
 	snap := &model.SnapshotProfile{
 		ProfileID:   profileID,
@@ -35,7 +34,7 @@ func (s *Service) BuildSnapshot(profileID string) (*model.SnapshotProfile, error
 		CoreID:      profile.CoreID,
 		Params:      params,
 		MarkerCount: markerCount,
-		Exclusions:  0,
+		Exclusions:  exclCount,
 	}
 	if profile.PublishedAt != nil {
 		snap.PublishedAt = profile.PublishedAt.Format(timeFormat)

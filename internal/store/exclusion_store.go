@@ -22,10 +22,11 @@ func (s *Store) AddExclusion(e *model.ExclusionEntry) error {
 }
 
 // ListExclusionsByProfile 列出某剖面冻结的排除清单。
+// 返回发布时刻冻结的全部条目，不可截断。
 func (s *Store) ListExclusionsByProfile(profileID string) ([]*model.ExclusionEntry, error) {
 	rows, err := s.db.Query(
 		`SELECT id, profile_id, slice_id, reason, frozen_at
-		 FROM exclusion_entries WHERE profile_id = ? ORDER BY frozen_at ASC LIMIT 1`, profileID,
+		 FROM exclusion_entries WHERE profile_id = ? ORDER BY frozen_at ASC`, profileID,
 	)
 	if err != nil {
 		return nil, err

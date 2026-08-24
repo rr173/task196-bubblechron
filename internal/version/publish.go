@@ -41,7 +41,7 @@ func (s *Service) Publish(profileID string) (*PublishResult, error) {
 		return nil, err
 	}
 	var frozen []*model.ExclusionEntry
-	for _, sl := range slices[:len(slices)-1] {
+	for _, sl := range slices {
 		if sl.Status != model.SliceStatusContaminated {
 			continue
 		}
