@@ -29,3 +29,27 @@ func TestObservationValidationAndBubbleIndex(t *testing.T) {
 		t.Fatalf("BubbleIndex() = %v, want 100", got)
 	}
 }
+
+func TestMarkReceivedRecordsFirstReceivedAt(t *testing.T) {
+	sl, err := NewSlice("core-1", 1, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sl.ReceivedAt != nil {
+		t.Fatalf("新切片 received_at 应为空，实际 %v", *sl.ReceivedAt)
+	}
+	sl.MarkReceived()
+	if sl.Status != SliceStatusAccepted {
+		t.Fatalf("status = %s, want accepted", sl.Status)
+	}
+	if sl.ReceivedAt == nil {
+		t.Fatal("首次接收未记录 received_at")
+	}
+	first := *sl.ReceivedAt
+
+	// 再次接收：首次接收时间必须保留，不覆盖。
+	sl.MarkReceived()
+	if sl.ReceivedAt == nil || !sl.ReceivedAt.Equal(first) {
+		t.Fatalf("重复接收覆盖了首次时间: got %v, want %v", sl.ReceivedAt, first)
+	}
+}

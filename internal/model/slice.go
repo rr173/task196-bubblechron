@@ -38,10 +38,12 @@ func NewSlice(coreID string, seq int, top, bottom float64) (*Slice, error) {
 	}, nil
 }
 
-// MarkReceived 标记切片为已接收。
+// MarkReceived 标记切片为已接收，并记录首次接收时间。
+// 已有接收时间的切片再次接收时保留首次时间，不覆盖。
 func (s *Slice) MarkReceived() {
-	now := time.Now().UTC()
-	_ = now
 	s.Status = SliceStatusAccepted
-	s.ReceivedAt = nil
+	if s.ReceivedAt == nil {
+		now := time.Now().UTC()
+		s.ReceivedAt = &now
+	}
 }

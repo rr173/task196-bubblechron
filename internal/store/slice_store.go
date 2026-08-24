@@ -53,10 +53,12 @@ func (s *Store) ListSlicesByCore(coreID string) ([]*model.Slice, error) {
 }
 
 // UpdateSliceStatus 更新切片状态（乐观校验当前状态）。
-func (s *Store) UpdateSliceStatus(id string, from, to model.SliceStatus) error {
+// receivedAt 非 nil 时写入首次接收时间，COALESCE 保证已存在的值不被覆盖，
+// 从而在状态流转与持久化重载后都保留首次接收时间。
+func (s *Store) UpdateSliceStatus(id string, from, to model.SliceStatus, receivedAt *time.Time) error {
 	res, err := s.db.Exec(
-		`UPDATE slices SET status = ?, received_at = NULL WHERE id = ? AND status = ?`,
-		string(to), id, string(from),
+		`UPDATE slices SET status = ?, received_at = COALESCE(received_at, ?) WHERE id = ? AND status = ?`,
+		string(to), nilIfTimeNil(receivedAt), id, string(from),
 	)
 	if err != nil {
 		return err

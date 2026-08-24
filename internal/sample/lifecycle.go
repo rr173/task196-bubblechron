@@ -2,6 +2,7 @@ package sample
 
 import (
 	"fmt"
+	"time"
 
 	"task196-bubblechron/internal/model"
 )
@@ -78,17 +79,21 @@ func (s *Service) TransitionSlice(id string, to model.SliceStatus) (*model.Slice
 	if !model.ValidSliceTransitions(sl.Status)[to] {
 		return nil, model.NewInvalidStateMsg("切片状态 %s 不允许流转到 %s", sl.Status, to)
 	}
-	if err := s.st.UpdateSliceStatus(id, sl.Status, to); err != nil {
+	// 目标为已接收时，首次接收时间在流转时记录（已有则保留）。
+	// 内存对象与持久化共享同一时间戳，避免重载后出现不一致。
+	var receivedAt *time.Time
+	if to == model.SliceStatusAccepted && sl.ReceivedAt == nil {
+		now := time.Now().UTC()
+		receivedAt = &now
+	} else if sl.ReceivedAt != nil {
+		receivedAt = sl.ReceivedAt
+	}
+	if err := s.st.UpdateSliceStatus(id, sl.Status, to, receivedAt); err != nil {
 		return nil, err
 	}
 	sl.Status = to
-	if to == model.SliceStatusAccepted {
-		sl.MarkReceived()
-		sl.ReceivedAt = nil
-		if err := s.st.UpdateSliceStatus(id, to, to); err != nil {
-			// 乐观更新失败仅意味着 received_at 已存在，忽略。
-			_ = err
-		}
+	if receivedAt != nil {
+		sl.ReceivedAt = receivedAt
 	}
 	return sl, nil
 }
@@ -107,7 +112,7 @@ func (s *Service) ContaminateSlices(ids []string, reason string) (int, error) {
 		if !model.ValidSliceTransitions(sl.Status)[model.SliceStatusContaminated] {
 			return n, model.NewInvalidStateMsg("切片 %s 状态 %s 不能标记为污染", id, sl.Status)
 		}
-		if err := s.st.UpdateSliceStatus(id, sl.Status, model.SliceStatusContaminated); err != nil {
+		if err := s.st.UpdateSliceStatus(id, sl.Status, model.SliceStatusContaminated, nil); err != nil {
 			return n, err
 		}
 		n++
