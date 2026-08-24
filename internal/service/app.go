@@ -35,6 +35,7 @@ func NewApp(st *store.Store) *App {
 // RunInference 便捷入口：创建推断任务记录并执行推断。
 // 并发约束在创建任务之前检查——同一剖面只允许一个运行中的求解任务。
 // 返回任务 ID 与推断结果；任务在成功后标记 done，失败标记 failed。
+// 每处理完一个切片把断点游标写库，服务重启可依据 processed_seq 续算。
 func (a *App) RunInference(profileID string, params model.InferParams) (string, *infer.Result, error) {
 	busy, err := a.Infer.ProfileInferenceBusy(profileID)
 	if err != nil {
@@ -52,7 +53,10 @@ func (a *App) RunInference(profileID string, params model.InferParams) (string, 
 		_ = a.InferTasks.Fail(task.ID, err)
 		return task.ID, nil, err
 	}
-	result, err := a.Infer.Infer(profileID, params)
+	result, err := a.Infer.Infer(profileID, params, func(state *infer.ResumeState) {
+		// 断点游标写盘失败不影响推断正确性，仅记日志——续算是优化而非必需。
+		_ = a.InferTasks.SaveCheckpoint(task.ID, state)
+	})
 	if err != nil {
 		_ = a.InferTasks.Fail(task.ID, err)
 		return task.ID, nil, err

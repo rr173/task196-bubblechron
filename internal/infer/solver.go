@@ -21,6 +21,9 @@ type SolverInput struct {
 	Slices    []SliceInput           // 按深度升序
 	Anchors   []*constraint.Anchor   // 按深度升序
 	Params    model.InferParams
+	// Checkpoint 在每处理完一个切片后回调，传入断点游标快照。
+	// 为 nil 时跳过——纯计算/测试路径无持久化开销。
+	Checkpoint func(*ResumeState)
 }
 
 // SolveResult 求解输出：层估计 + 约束冲突。
@@ -134,6 +137,18 @@ func (s *Solver) Solve(in SolverInput) (*SolveResult, error) {
 			UncertaintyKA: iv.HalfWidth(),
 			MonotonicOK:   monotonicOK,
 		})
+
+		// 断点游标：每处理完一片即持久化当前推进状态，
+		// 服务重启后可依据 processed_seq 从断点层号续算。
+		if in.Checkpoint != nil {
+			in.Checkpoint(&ResumeState{
+				Phase:         "solve",
+				ProcessedSeq:  i + 1,
+				GlobalMinKA:   mono.GlobalMinKA,
+				AccumulatedKA: accumulatedKA,
+				LastSliceID:   sl.ID,
+			})
+		}
 	}
 	res.Conflicts = conflicts
 	return res, nil

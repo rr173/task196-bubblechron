@@ -31,7 +31,9 @@ type Result struct {
 // Infer 对给定剖面执行一次完整推断。
 // 该操作是幂等的重跑：每次覆盖层估计与冲突；剖面状态按冲突情况收敛到
 // conflict 或 inferred。已发布剖面拒绝重跑。
-func (s *Service) Infer(profileID string, params model.InferParams) (*Result, error) {
+// checkpoint 为 nil 时走纯计算路径；传入时每处理完一个切片回调一次，
+// 供任务管理器持久化断点游标（重启恢复关键路径）。
+func (s *Service) Infer(profileID string, params model.InferParams, checkpoint func(*ResumeState)) (*Result, error) {
 	profile, err := s.st.GetProfile(profileID)
 	if err != nil {
 		return nil, err
@@ -97,10 +99,11 @@ func (s *Service) Infer(profileID string, params model.InferParams) (*Result, er
 	// 求解。
 	solver := NewSolver(params)
 	solveResult, err := solver.Solve(SolverInput{
-		ProfileID: profileID,
-		Slices:    inputs,
-		Anchors:   anchors,
-		Params:    params,
+		ProfileID:  profileID,
+		Slices:     inputs,
+		Anchors:    anchors,
+		Params:     params,
+		Checkpoint: checkpoint,
 	})
 	if err != nil {
 		return nil, err
@@ -161,14 +164,15 @@ func conflictOrNil(c *model.Conflict) []*model.Conflict {
 }
 
 // RecoverInterrupted 重启后恢复：把上次中断的任务标记为失败，
-// 返回其游标信息供调用方决定重跑（smoke-test 验证路径）。
+// 返回其断点游标供调用方决定是否续算（smoke-test 验证路径）。
+// 游标在中断前已随每片写库（SaveCheckpoint），这里直接读取——
+// 不再用空对象覆写，否则重启后无法依据已处理层号恢复。
 func (s *Service) RecoverInterrupted(profileID string) (string, error) {
 	task, err := s.st.LatestTaskByProfile(profileID)
 	if err != nil {
 		return "", err
 	}
 	if task.Status == model.TaskStatusRunning || task.Status == model.TaskStatusQueued {
-		_ = s.st.SaveTaskResumeState(task.ID, "{}")
 		if err := s.st.MarkTaskFailed(task.ID, "服务重启，推断任务中断"); err != nil {
 			return "", err
 		}

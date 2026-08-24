@@ -65,7 +65,25 @@ func (s *Store) UpdateTaskStatus(id string, from, to model.TaskStatus) error {
 }
 
 // SaveTaskResumeState 持久化任务游标（重启恢复关键路径）。
+// 每处理一个切片调用一次，把断点写入 resume_state；重新读取任务时游标随之推进，
+// 服务重启即可依据 processed_seq 从断点层号续算。
+// 仅更新仍处于 queued/running 的任务——已 done/failed 的任务游标冻结，避免回写。
 func (s *Store) SaveTaskResumeState(id, resumeState string) error {
+	if resumeState == "" {
+		resumeState = "{}"
+	}
+	res, err := s.db.Exec(
+		`UPDATE inference_tasks SET resume_state = ?
+		 WHERE id = ? AND status IN ('queued','running')`,
+		resumeState, id,
+	)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return model.ErrInvalidState
+	}
 	return nil
 }
 

@@ -56,8 +56,13 @@ func (m *TaskManager) Start(taskID string) (bool, error) {
 }
 
 // SaveCheckpoint 保存断点游标（每处理一个切片调用一次）。
+// 把 ResumeState 序列化为 JSON 后委托存储层落库；落库失败不中断推断——
+// 游标只是续算优化，缺失时退回全量重算，不应让一次写盘失败毁掉整次推断。
 func (m *TaskManager) SaveCheckpoint(taskID string, state *ResumeState) error {
-	return nil
+	if state == nil {
+		state = NewResumeState()
+	}
+	return m.st.SaveTaskResumeState(taskID, state.Marshal())
 }
 
 // Finish 完成任务（running → done）。

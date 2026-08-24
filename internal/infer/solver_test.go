@@ -122,3 +122,61 @@ func TestBuildAnchorsReversed(t *testing.T) {
 func idOf(i int) string {
 	return "slice-" + string(rune('a'+i))
 }
+
+// TestSolveEmitsCheckpointPerSlice 验证：求解器每处理完一个切片即回调断点游标，
+// 游标的 processed_seq 单调递增、global_min_ka 单调不减、last_slice_id 逐片推进。
+// 这是断点持久化链路的源头——回调不触发则下游存储永远写不到游标。
+func TestSolveEmitsCheckpointPerSlice(t *testing.T) {
+	params := model.DefaultInferParams()
+	solver := NewSolver(params)
+
+	var inputs []SliceInput
+	for i := 0; i < 6; i++ {
+		sl := testSlice(idOf(i), i+1, float64(i*10), float64(i*10+10))
+		inputs = append(inputs, SliceInput{Slice: sl, Obs: testObs(sl.ID, 100+int64(i*4))})
+	}
+
+	var snaps []*ResumeState
+	_, err := solver.Solve(SolverInput{
+		ProfileID:  "p1",
+		Slices:     inputs,
+		Params:     params,
+		Checkpoint: func(r *ResumeState) { snaps = append(snaps, r) },
+	})
+	if err != nil {
+		t.Fatalf("Solve 失败: %v", err)
+	}
+	if len(snaps) != len(inputs) {
+		t.Fatalf("期望每片回调一次断点（%d 次），实际 %d 次", len(inputs), len(snaps))
+	}
+	prevSeq, prevMin := 0, 0.0
+	for i, r := range snaps {
+		if r.ProcessedSeq != i+1 {
+			t.Fatalf("断点 %d: processed_seq=%d，期望 %d", i, r.ProcessedSeq, i+1)
+		}
+		if r.ProcessedSeq <= prevSeq {
+			t.Fatalf("断点 processed_seq 未单调递增：%d <= %d", r.ProcessedSeq, prevSeq)
+		}
+		if r.GlobalMinKA < prevMin-1e-9 {
+			t.Fatalf("断点 global_min_ka 未单调不减：%v < %v", r.GlobalMinKA, prevMin)
+		}
+		if r.LastSliceID != idOf(i) {
+			t.Fatalf("断点 %d: last_slice_id=%s，期望 %s", i, r.LastSliceID, idOf(i))
+		}
+		prevSeq, prevMin = r.ProcessedSeq, r.GlobalMinKA
+	}
+}
+
+// TestSolveNoCheckpointNoCrash 验证：不传 Checkpoint 回调时纯计算路径无 nil 解引用。
+func TestSolveNoCheckpointNoCrash(t *testing.T) {
+	params := model.DefaultInferParams()
+	solver := NewSolver(params)
+	var inputs []SliceInput
+	for i := 0; i < 3; i++ {
+		sl := testSlice(idOf(i), i+1, float64(i*10), float64(i*10+10))
+		inputs = append(inputs, SliceInput{Slice: sl, Obs: testObs(sl.ID, 100+int64(i*4))})
+	}
+	if _, err := solver.Solve(SolverInput{ProfileID: "p1", Slices: inputs, Params: params}); err != nil {
+		t.Fatalf("无 Checkpoint 回调时 Solve 失败: %v", err)
+	}
+}
