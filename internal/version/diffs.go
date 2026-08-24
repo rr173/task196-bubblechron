@@ -69,6 +69,8 @@ func (s *Service) DiffVersions(coreID string, fromVer, toVer int) (*VersionDiff,
 	for _, l := range fromLayers {
 		t, ok := bySeq[l.Seq]
 		if !ok {
+			// 旧版本中的该层在新版本中已消失，计入移除。
+			diff.RemovedLayers++
 			continue
 		}
 		delete(bySeq, l.Seq)
@@ -85,6 +87,7 @@ func (s *Service) DiffVersions(coreID string, fromVer, toVer int) (*VersionDiff,
 			})
 		}
 	}
+	// bySeq 中剩余的是新版本独有、旧版本缺失的层，计入新增。
 	diff.AddedLayers = len(bySeq)
 	sort.Slice(diff.LayerChanges, func(i, j int) bool { return diff.LayerChanges[i].Seq < diff.LayerChanges[j].Seq })
 	diff.ChangedLayers = len(diff.LayerChanges)
