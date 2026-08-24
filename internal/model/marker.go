@@ -45,7 +45,7 @@ func NewAgeMarker(coreID string, depth, age, lower, upper float64, source string
 	}, nil
 }
 
-// AnchorInterval 返回硬锚点的绝对年龄区间。
+// AnchorInterval 返回硬锚点的绝对年龄区间（标记的显式上下界）。
 func (m *AgeMarker) AnchorInterval() (float64, float64) {
-	return m.AgeKA, m.AgeKA
+	return m.AgeLowerKA, m.AgeUpperKA
 }

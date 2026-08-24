@@ -27,8 +27,8 @@ func BuildAnchors(markers []*model.AgeMarker, defaultHalfWidth float64) ([]*Anch
 	anchors := make([]*Anchor, 0, len(markers))
 	for _, m := range markers {
 		lo, hi := m.AnchorInterval()
-		if m.AgeLowerKA == m.AgeKA && m.AgeUpperKA == m.AgeKA && defaultHalfWidth < 0 {
-			// 无显式区间时套用默认不确定性半宽。
+		if m.AgeLowerKA == m.AgeKA && m.AgeUpperKA == m.AgeKA {
+			// 无显式区间时套用推断参数中的默认不确定性半宽。
 			lo = m.AgeKA - defaultHalfWidth
 			hi = m.AgeKA + defaultHalfWidth
 		}

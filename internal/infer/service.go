@@ -70,7 +70,7 @@ func (s *Service) Infer(profileID string, params model.InferParams) (*Result, er
 	if err != nil {
 		return nil, err
 	}
-	anchors, revConflict, err := constraint.BuildAnchors(markers, 0)
+	anchors, revConflict, err := constraint.BuildAnchors(markers, params.MarkerUncertaintyKA)
 	if err != nil {
 		return nil, err
 	}
