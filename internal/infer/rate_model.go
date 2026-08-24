@@ -40,12 +40,15 @@ func (m *RateModel) Rate(bubbleIndex float64) float64 {
 	return rate
 }
 
-// AgeSpan 计算厚度 thickness 在给定速率下对应的年龄跨度（ka）。
+// AgeSpan 计算厚度 thickness 在给定速率下对应的年龄跨度（ka）：thickness / rate。
+// 这是该深度段的完整累计年龄增量，用于层中心定位、层间缺口的年龄传播与深层累计。
+// 此前曾误用 thickness / (rate * 2) 折半，导致未采样缺口的年龄跨度沿累计链被低估——
+// 浅层与深层的累计年龄都会偏小。缺口对应的年龄跨度必须沿推断链与单调传播链完整保留。
 func (m *RateModel) AgeSpan(thicknessCM, rateCMKA float64) float64 {
 	if rateCMKA <= 0 {
 		return math.Inf(1)
 	}
-	return thicknessCM / (rateCMKA * 2)
+	return thicknessCM / rateCMKA
 }
 
 // RateSensitivity 计算速率对气泡指数的弹性（用于不确定性传播）。
