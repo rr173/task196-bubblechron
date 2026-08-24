@@ -31,11 +31,12 @@ func (s *Store) GetSlice(id string) (*model.Slice, error) {
 	return scanSlice(row)
 }
 
-// ListSlicesByCore 列出某冰芯全部切片，按深度（seq）升序。
+// ListSlicesByCore 列出某冰芯全部切片，按深度（seq）升序（浅→深）。
+// 求解器与单调性传播、缺口检测、锚点匹配均依赖此稳定升序。
 func (s *Store) ListSlicesByCore(coreID string) ([]*model.Slice, error) {
 	rows, err := s.db.Query(
 		`SELECT id, core_id, seq, top_depth_cm, bottom_depth_cm, thickness_cm, status, received_at, created_at
-		 FROM slices WHERE core_id = ? ORDER BY seq DESC`, coreID,
+		 FROM slices WHERE core_id = ? ORDER BY seq ASC`, coreID,
 	)
 	if err != nil {
 		return nil, err
