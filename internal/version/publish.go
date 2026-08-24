@@ -40,6 +40,12 @@ func (s *Service) Publish(profileID string) (*PublishResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 空年代剖面没有任何切片可冻结，发布将产生无意义的空快照；
+	// 这属于剖面状态与底层数据不一致的非法流转，返回可处理领域错误而非进入空集合边界。
+	if len(slices) == 0 {
+		return nil, model.NewInvalidStateMsg(
+			"剖面 %s 所属冰芯 %s 没有任何切片，无法发布空年代剖面", profileID, profile.CoreID)
+	}
 	var frozen []*model.ExclusionEntry
 	for _, sl := range slices[:len(slices)-1] {
 		if sl.Status != model.SliceStatusContaminated {
